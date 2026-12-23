@@ -11,6 +11,11 @@ const JOB_START_URL = /\/start_encode2?\/?(\?.*)?$/i;
 // The connection was never made, so the API certainly did not get the request.
 const NOT_SENT_CODES = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'];
 
+// 429 Too Many Requests: the API turned the request away before it started anything.
+function isSafeToRepeat(err) {
+    return NOT_SENT_CODES.includes(err.code) || (err.response != null && err.response.status === 429);
+}
+
 function delay(time) {
     return new Promise(resolve => setTimeout(resolve, time));
 } 
@@ -160,7 +165,7 @@ class QencodeApiClient {
                 );
                 break;
             } catch (err) {
-                if (isJobStart && (redirected || !NOT_SENT_CODES.includes(err.code))) {
+                if (isJobStart && (redirected || !isSafeToRepeat(err))) {
                     throw jobStartUnknownError(describeFailure(err), err);
                 }
                 if(i === retry - 1) {

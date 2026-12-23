@@ -92,6 +92,21 @@ for (const [method, start] of Object.entries(starts)) {
         assert.strictEqual(count(method), 1);
     });
 
+    test(`${method}: repeated after 429 Too Many Requests`, async () => {
+        const { task } = await newTask();
+        const answer = handlers[method];
+        handlers[method] = (req, res) => {
+            if (count(method) < 3) {
+                res.writeHead(429, { 'Content-Type': 'text/html' });
+                res.end('<html>429 Too Many Requests</html>');
+            } else {
+                answer(req, res);
+            }
+        };
+        await start(task);
+        assert.strictEqual(count(method), 3);
+    });
+
     test(`${method}: repeated while the connection is refused`, async () => {
         const { client, task } = await newTask();
         const port = await closedPort();

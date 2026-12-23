@@ -37,8 +37,8 @@ let response = await task.GetStatus();
 ### Retries
 
 A failed request is repeated up to 20 times, 3 seconds apart. Starting a job (`Start` and `StartCustom`) is the
-exception: it is repeated only when no connection to the API could be made. After a timeout, a dropped connection or an
-HTTP error the job may or may not have started, so the SDK throws an error instead of risking a second job. Check the
+exception: it is repeated only when no connection to the API could be made, or when the API answers "429 Too Many
+Requests". After a timeout, a dropped connection or another HTTP error the job may or may not have started, so the SDK throws an error instead of risking a second job. Check the
 task before you start it again:
 
 ```javascript
