@@ -2,10 +2,43 @@ const axios = require('axios');
 const querystring = require('querystring');
 
 const TranscodingTask = require('./Classes/TranscodingTask');
+const RetrySettings = require('./Classes/RetrySettings');
+const { version: SDK_VERSION } = require('./package.json');
+
+// Starting a job twice creates (and bills) two jobs, so these methods are not repeated blindly.
+const JOB_START_URL = /\/start_encode2?\/?(\?.*)?$/i;
+
+// The connection was never made, so the API certainly did not get the request.
+const NOT_SENT_CODES = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'];
+
+// 429 Too Many Requests: the API turned the request away before it started anything.
+function isSafeToRepeat(err) {
+    return NOT_SENT_CODES.includes(err.code) || (err.response != null && err.response.status === 429);
+}
 
 function delay(time) {
     return new Promise(resolve => setTimeout(resolve, time));
 } 
+
+function jobStartUnknownError(reason, err) {
+    const error = new Error(
+        `Starting the job failed: ${reason}. The job may or may not have started, so the request was not repeated. ` +
+        "Check the task with GetStatus() before you start it again."
+    );
+    // Only the code and HTTP status are passed on: the original error holds the whole request.
+    if (err && err.code) error.code = err.code;
+    if (err && err.response) error.status = err.response.status;
+    return error;
+}
+
+function describeFailure(err) {
+    if (!err.response) {
+        return err.message || err.code;
+    }
+    const body = err.response.data;
+    const details = body && typeof body.message === 'string' ? `: ${body.message}` : '';
+    return `the API answered with HTTP status ${err.response.status}${details}`;
+}
 
 class QencodeApiClient {
     constructor(options) {
@@ -44,7 +77,7 @@ class QencodeApiClient {
         this.Key = key;
         this.AccessToken = null;
         this.url = endpoint;
-        this.USER_AGENT = "Qencode NODE API SDK 1.0";
+        this.USER_AGENT = `Qencode NODE API SDK ${SDK_VERSION}`;
         this.ConnectTimeout = 20;
         this.lastResponseRaw = null;
         this.lastResponse = null;    
@@ -109,8 +142,11 @@ class QencodeApiClient {
             parameters = querystring.stringify(parameters);            
         }  
         
-        let retry = 20;
-        const retryDelay = 3000;
+        const isJobStart = JOB_START_URL.test(requestUrl);
+        let redirected = false;
+
+        const retry = RetrySettings.attempts;
+        const retryDelay = RetrySettings.delay;
                 
         for (let i = 0; i < retry; i++) {
             try {
@@ -119,13 +155,19 @@ class QencodeApiClient {
                     parameters,
                     {
                         headers: {
-                            'Content-Type': 'application/x-www-form-urlencoded'
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'User-Agent': this.USER_AGENT
                         },
+                        // a redirect means that a server did get the request
+                        beforeRedirect: () => { redirected = true; },
                         timeout: this.ConnectTimeout * 1000
                     }
                 );
                 break;
             } catch (err) {
+                if (isJobStart && (redirected || !isSafeToRepeat(err))) {
+                    throw jobStartUnknownError(describeFailure(err), err);
+                }
                 if(i === retry - 1) {
                     throw new Error("All attempts to execute request failed.");
                 }
@@ -137,6 +179,9 @@ class QencodeApiClient {
         let response = this.lastResponseRaw.data;
     
         if (response == null || response.error == null){
+            if (isJobStart) {
+                throw jobStartUnknownError("Invalid API response");
+            }
             throw new Error("Invalid API response", this.lastResponseRaw);
         }
 

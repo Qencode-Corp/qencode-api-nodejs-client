@@ -1,3 +1,5 @@
+const RetrySettings = require('./RetrySettings');
+
 class TranscodingTask {
 
     constructor(api, taskToken, uploadUrl){
@@ -89,13 +91,33 @@ class TranscodingTask {
             "task_tokens[]": this.taskToken
         };        
 
-        let response = await this.api.Request("status", parameters, this.statusUrl);
+        const mainStatusUrl = this.api.url + this.api.version + "/status";
+        let mainAttempts = 0;
 
-        this.lastStatus = response.statuses[this.taskToken];
-        if (this.lastStatus == null) {
-            this.statusUrl = this.api.url + this.api.version + "/status"
-            return this.GetStatus()
+        while (true) {
+            if (this.statusUrl == null || this.statusUrl === mainStatusUrl) {
+                mainAttempts++;
+            }
+
+            let response = await this.api.Request("status", parameters, this.statusUrl);
+
+            this.lastStatus = response.statuses ? response.statuses[this.taskToken] : null;
+            if (this.lastStatus != null) {
+                break;
+            }
+
+            if (mainAttempts >= RetrySettings.unknownTaskAttempts) {
+                throw new Error(`Task ${this.taskToken} was not found: the API returned no status for it.`);
+            }
+
+            // The current server does not know the task: ask the main status URL.
+            // Pause only when the main URL has already been asked.
+            this.statusUrl = mainStatusUrl;
+            if (mainAttempts > 0) {
+                await new Promise(resolve => setTimeout(resolve, RetrySettings.delay));
+            }
         }
+
         if(this.lastStatus && this.lastStatus.status_url){
             this.statusUrl = this.lastStatus.status_url;
         }        

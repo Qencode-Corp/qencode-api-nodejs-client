@@ -8,10 +8,12 @@ var size = fs.statSync(path).size;
 
 const apiKey = "your-API-key-here";
 
-const qencodeApiClient = new QencodeApiClient({key: apiKey, endpoint: 'https://api.qencode.com'});
+(async function () {
+
+const qencodeApiClient = await new QencodeApiClient({key: apiKey, endpoint: 'https://api.qencode.com'});
 console.log("AccessToken: ", qencodeApiClient.AccessToken);
 
-let task = qencodeApiClient.CreateTask();
+let task = await qencodeApiClient.CreateTask();
 console.log("Created new task: ", task.taskToken);
 console.log("Upload URL: ", task.uploadUrl);
 console.log("Upload size, bytes: ", size);
@@ -30,8 +32,10 @@ exec(`python ./upload.py ${path} ${uploadUrl} ${chunkSize}`, (error, stdout, std
         return;
     }
     console.log(`stdout: ${stdout}`);
-    launch_transcoding(stdout, task);
+    launch_transcoding(stdout.trim(), task);
 });
+
+})();
 
 
 function get_chunk_size(size) {
@@ -48,7 +52,7 @@ function get_chunk_size(size) {
     return chunk_size;
 }
 
-function launch_transcoding(source_uri, task) {
+async function launch_transcoding(source_uri, task) {
     let transcodingParams = {
         "source": source_uri,
         "format": [
@@ -60,16 +64,18 @@ function launch_transcoding(source_uri, task) {
         ]
     };
     var payload = 'Direct upload from NodeJS with Python test';
-    task.StartCustom(transcodingParams, payload);
+    await task.StartCustom(transcodingParams, payload);
     console.log("Status URL: ", task.statusUrl);
 
-    CheckTaskStatus();
+    await CheckTaskStatus(task);
 }
 
-async function CheckTaskStatus(){
-    while (task.GetStatus().status != "completed") {
-        console.log("Status: ", task.GetStatus().status);
+async function CheckTaskStatus(task){
+    let status = await task.GetStatus();
+    while (status.status != "completed") {
+        console.log("Status: ", status.status);
         await sleep(5000);
+        status = await task.GetStatus();
     }
     console.log('Done');
 }

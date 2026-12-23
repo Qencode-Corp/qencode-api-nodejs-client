@@ -1,9 +1,12 @@
 {
   "name": "qencode-api",
-  "version": "3.0.3",
+  "version": "3.1.0",
   "description": "Node.js SDK for the Qencode video transcoding API",
   "main": "QencodeApiClient.js",
-  "license": "ISC",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  },
   "dependencies": {
     "axios": "^1.6.0"
   }

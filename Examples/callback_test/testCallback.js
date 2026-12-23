@@ -37,7 +37,7 @@
       while (status != "completed") {
           statusObject = await task.GetStatus()
           status = statusObject.status;
-          progress = statusObject.percent;
+          const progress = statusObject.percent;
           console.log(`task: ${task.taskToken} | status: ${status} | progress: ${progress}`);
           await sleep(10000);
       }
