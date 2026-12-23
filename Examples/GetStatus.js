@@ -11,7 +11,7 @@
 
     const qencodeApiClient = await new QencodeApiClient(apiKey);
     
-    let response = await qencodeApiClient.Request("status", parameters, qencodeApiClient.url + '/v1/status');
+    let response = await qencodeApiClient.Request("status", parameters, qencodeApiClient.url + 'v1/status');
     
     let status = response.statuses[taskToken];    
 
